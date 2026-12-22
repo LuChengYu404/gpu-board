@@ -1,6 +1,6 @@
 # 从离线镜像迁移
 
-只需迁移一次。后续切换版本可直接使用私有镜像仓库，不用再导入 tar。
+只需迁移一次。后续更新可直接从 [GHCR 公开镜像页面](https://github.com/LuChengYu404/gpu-board/pkgs/container/gpu-board)选择版本并拉取，无需再导入 tar。旧镜像可能内置本地配置，请将它和数据卷备份保存在受限位置，切勿上传到公开仓库。
 
 ## 先准备配置和退路
 
@@ -9,13 +9,15 @@
 3. 原先由代码指定的只读设备，必须在对应设备项显式加入 `"monitor_only":true` 并设置 `"policy":"reserved"`。如需进度，加入 `"experiment":{"name":"实验名称","period":1000}`，按实际验证步数替换示例。配置更新后，已有的上报协议、证书和角色凭据可继续使用。
 4. 将两个配置文件放到 NAS 上的独立非公开目录，保证容器 UID 10001 可以读取，按只读方式挂载到 `/config`。只复制这两个配置文件，算力机和 Agent 的密钥留在使用方。
 
-## 连接私有镜像仓库
+## 先拉取公开镜像
 
-按 [GitHub 官方说明](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)为有包读取权限的账户准备仅含 `read:packages` 的 classic PAT。在 Docker 客户端的镜像仓库登录界面使用 `ghcr.io`、GitHub 用户名和该令牌。不要将令牌贴入 Compose、Git、聊天或命令历史。先确认 Docker 主机能拉取目标标签，再切换服务。若 Docker 管理界面不支持保存私有仓库凭据，应先解决认证问题再迁移。
+维护者推送版本标签后，发布工作流会将通过测试的镜像推送到 GHCR。在 NAS 的 Docker 管理界面直接拉取 `ghcr.io/luchengyu404/gpu-board:stable`，或从镜像页面选择已发布的版本标签。公开拉取无需登录，也无需个人访问令牌（PAT）。先确认镜像下载成功，再切换原服务。
+
+镜像公开不改变看板的访问控制。保留内网绑定、HTTPS 证书及原有角色认证，勿将设备配置、密钥或数据库提交到公开仓库或打包进镜像。
 
 ## 一次切换
 
-在原项目中编辑 Compose。保留项目名称、原地址、`BOARD_ORIGIN` 和 `board_data:/data`。镜像改为 `ghcr.io/luchengyu404/gpu-board:stable`，并在该服务现有的 `volumes` 中增加一条使用 NAS 实际绝对路径的挂载，例如 `/path/to/board-config:/config:ro`。可对照 [compose.yaml](../compose.yaml)，不要让默认的回环地址覆盖现有绑定。
+在原项目中编辑 Compose。保留项目名称、原地址、`BOARD_ORIGIN` 和 `board_data:/data`。将镜像改为上一步已拉取的完整镜像名和标签，并在该服务现有的 `volumes` 中增加一条使用 NAS 实际绝对路径的挂载，例如 `/path/to/board-config:/config:ro`。可对照 [compose.yaml](../compose.yaml)，不要让默认的回环地址覆盖现有绑定。
 
 重新部署原项目，检查服务日志中的证书指纹仍与迁移前一致。刷新页面，等待节点上报，核对设备、人工标记、只读限制、Agent 状态查询与训练进度。重建后空闲观察期会重新计时。指纹异常时先停止切换并核实原卷是否正确挂载。
 

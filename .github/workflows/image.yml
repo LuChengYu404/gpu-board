@@ -26,7 +26,7 @@ jobs:
           python3 -B tools/test_image.py gpu-board:check
 
   publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.event.repository.private
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'LuChengYu404/gpu-board' && !github.event.repository.private
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -34,7 +34,7 @@ jobs:
       contents: read
       packages: write
     concurrency:
-      group: private-image-publish
+      group: image-publish
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,21 +64,24 @@ jobs:
             local code
             code=$(curl --silent --show-error -H "Authorization: Bearer $GH_TOKEN" \
               --output "$RUNNER_TEMP/package.json" --write-out "%{http_code}" "$endpoint")
-            if [[ "$code" == 404 && "$1" == before ]]; then return 0; fi
-            [[ "$code" == 200 ]] && jq -e '.visibility == "private"' "$RUNNER_TEMP/package.json" >/dev/null || {
-              echo "Could not confirm private package visibility (HTTP $code)."
+            [[ "$code" == 200 ]] && jq -e '.visibility == "public"' "$RUNNER_TEMP/package.json" >/dev/null || {
+              echo "Could not confirm public package visibility (HTTP $code)."
               exit 1
             }
-            echo "Confirmed private package visibility."
+            echo "Confirmed public package visibility."
           }
-          check_package before
+          check_package
           export DOCKER_CONFIG="$(mktemp -d)"
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$GITHUB_REF_NAME"
-          check_package after
+          check_package
           docker pull "$IMAGE:$GITHUB_REF_NAME"
           test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE:$GITHUB_REF_NAME")" = "$GITHUB_SHA"
           docker tag "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:stable"
           docker push "$IMAGE:stable"
+          # Verify access under a clean Docker config with no saved GitHub credentials.
+          anonymous="$(mktemp -d)"
+          DOCKER_CONFIG="$anonymous" docker pull "$IMAGE:stable"
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE:$GITHUB_REF_NAME")" = "$(docker image inspect --format '{{.Id}}' "$IMAGE:stable")"
           docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:stable" | tee -a "$GITHUB_STEP_SUMMARY"

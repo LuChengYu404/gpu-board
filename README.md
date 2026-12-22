@@ -12,7 +12,9 @@
 
 ## 如何发布和更新
 
-日常推送到 `main` 会跑单元测试、Compose 检查和容器测试。推送形如 `v1.2.3` 的版本标签后，[Actions](https://github.com/LuChengYu404/gpu-board/actions) 还会将同一个通过测试的 Linux amd64 镜像发布到私有 [GHCR](https://github.com/users/LuChengYu404/packages/container/gpu-board)。发布任务使用 GitHub 自动提供的短期凭据。工作流没有访问 NAS 的权限。
+[源码仓库](https://github.com/LuChengYu404/gpu-board)和 [GHCR 镜像](https://github.com/LuChengYu404/gpu-board/pkgs/container/gpu-board)均公开。Docker 主机可直接拉取镜像，无需登录 GitHub 或配置个人访问令牌（PAT）。看板仍在内网运行，设备清单、认证信息、证书和运行数据留在部署环境中。
+
+推送到 `main` 会运行单元测试、Compose 检查和容器测试。维护者推送形如 `v1.2.3` 的版本标签后，[Actions](https://github.com/LuChengYu404/gpu-board/actions) 会将通过测试的 Linux amd64 镜像发布到 GHCR。工作流没有访问 NAS 的权限。
 
 ```bash
 git push origin main
@@ -30,7 +32,7 @@ git push origin v1.0.1
 需要 Python 3.10+、Docker Compose v2 和能运行 Linux amd64 容器的 Docker 主机。Apple Silicon 上本地构建也可直接使用本机架构。仅使用 Python 标准库。
 
 ```bash
-git clone git@github.com:LuChengYu404/gpu-board.git
+git clone https://github.com/LuChengYu404/gpu-board.git
 cd gpu-board
 python3 -B tools/init_config.py
 docker build -t gpu-board:local .
