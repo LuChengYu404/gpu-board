@@ -219,6 +219,7 @@ function render(){
   return '<div class="route"><strong>'+esc(d.name)+'</strong><span class="'+(d.eligible?'ok':'small')+'">'+msg+'</span><span class="why">'+esc(why)+'</span></div>';
  }).join('')||'<p class="small">请先在 devices.json 登记设备。</p>';
  $('foot').textContent=live?'每 5 秒刷新，120 秒未上报的设备不参与选卡。标记保存在 NAS。Agent 启动实验前仍须在目标机确认显存、进程和项目环境。':'你可以修改卡片上的标记，观察候选列表和 JSON 的变化。此页使用模拟数据，修改仅在当前浏览器生效。';
+ if(live && data.version) $('foot').textContent += '　GPU Board ' + data.version;
 }
 function edit(d){
  if(!d||d.monitor_only)return;

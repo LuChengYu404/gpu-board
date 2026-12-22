@@ -131,7 +131,8 @@ class Hub:
     def status(self):
         with self.lock:
             rows=[self.row(k) for k in self.devices]
-            return dict(mode='live',now=int(time.time()),devices=rows)
+            return dict(mode='live', now=int(time.time()), devices=rows,
+                        version=os.environ.get('BOARD_VERSION', 'dev'))
 
     def change(self,operation,body):
         with self.lock:

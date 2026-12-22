@@ -17,7 +17,7 @@ def docker(*args):
     return subprocess.check_output(['docker', *args], text=True, timeout=60).strip()
 
 
-def check(image):
+def check(image, version='dev'):
     ident = 'gpu-board-check-' + uuid4().hex[:12]
     with tempfile.TemporaryDirectory(dir=ROOT) as path:
         local = Path(path)
@@ -62,7 +62,9 @@ def check(image):
                     assert code == 200 and 'GPU 看板' in html
                     code, payload = request('/status.json','agent')
                     assert code==200
-                    rows = {row['id']:row for row in json.loads(payload)['devices']}
+                    status = json.loads(payload)
+                    assert status['version'] == version
+                    rows = {row['id']:row for row in status['devices']}
                     assert not rows['worker']['online'] and rows['service']['monitor_only']
                     if iteration == 0:
                         import re
@@ -82,4 +84,4 @@ def check(image):
 
 
 if __name__ == '__main__':
-    check(sys.argv[1])
+    check(*sys.argv[1:])

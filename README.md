@@ -14,18 +14,22 @@
 
 [源码仓库](https://github.com/LuChengYu404/gpu-board)和 [GHCR 镜像](https://github.com/LuChengYu404/gpu-board/pkgs/container/gpu-board)均公开。Docker 主机可直接拉取镜像，无需登录 GitHub 或配置个人访问令牌（PAT）。看板仍在内网运行，设备清单、认证信息、证书和运行数据留在部署环境中。
 
-推送到 `main` 会运行单元测试、Compose 检查和容器测试。维护者推送形如 `v1.2.3` 的版本标签后，[Actions](https://github.com/LuChengYu404/gpu-board/actions) 会将通过测试的 Linux amd64 镜像发布到 GHCR。工作流没有访问 NAS 的权限。
+**只有发布正式的 GitHub Release 才会更新 `stable`。** 推送到 `main` 会运行单元测试、Compose 检查和容器测试。单独推送 Git 标签、保存发布草稿或发布预览版都不会更新 `stable`。
+
+先在 [Actions](https://github.com/LuChengYu404/gpu-board/actions) 确认 `main` 最新提交的检查全部通过。选择一个尚未使用且高于当前 `stable` 的版本号，格式为 `vX.Y.Z`。以下两种发布方式任选其一。
+
+- 在 [GitHub Releases](https://github.com/LuChengYu404/gpu-board/releases/new) 创建新标签，目标选 `main`，填写发布说明，保持预发布选项未勾选，点击「Publish release」。
+- 在仓库目录运行以下命令，将示例版本号换成本次发布的版本号。
 
 ```bash
-git push origin main
-# main 检查通过后，为当前提交选择未使用的新版本号
-git tag -a v1.0.1 -m 'Release v1.0.1'
-git push origin v1.0.1
+gh release create v1.0.2 --target main --generate-notes
 ```
 
-- `ghcr.io/luchengyu404/gpu-board:stable` 跟随最近一次通过发布流程的版本。固定某版时请使用 `v1.0.0` 等版本标签，要求完全固定时请使用发布摘要里的镜像 digest。
-- 首次从旧版离线镜像切换前，请先读[迁移与回退](docs/upgrade.md)。首次配置完成后，Docker 主机只需拉取并重新创建看板服务。绿联 Docker 可在原项目中重新部署并勾选「拉取最新镜像」。仅重启现有容器不会换镜像。
-- 若只有看板页面或服务端更新，无需同步算力机代码。若修改了采集器或 Skill，按需在对应机器更新 Git 工作区并测试兼容性。项目没有安装自动更新服务。
+发布工作流会构建并测试 Linux amd64 镜像，通过后将版本标签和 `ghcr.io/luchengyu404/gpu-board:stable` 推送到 GHCR。工作流不访问 NAS。
+
+- 已在 NAS 配置本地自动更新任务时，由 NAS 定期检查 `stable`，发现新镜像后拉取并重建看板服务。默认 Compose 仅运行看板。手动更新时，在绿联 Docker 原项目中重新部署并勾选「拉取最新镜像」。仅重启现有容器不会换镜像。
+- 首次从旧版离线镜像切换或需要回退时，请先读[迁移与回退](docs/upgrade.md)。需要固定版本时，可使用版本标签或发布摘要中的镜像 digest。
+- 若只有看板页面或服务端更新，无需同步算力机代码。若修改了采集器或 Skill，按需在对应机器更新 Git 工作区并测试兼容性。
 
 ## 本地试用
 
