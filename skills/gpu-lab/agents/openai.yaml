@@ -1,0 +1,4 @@
+interface:
+  display_name: "GPU 看板与远程实验"
+  short_description: "查询设备与训练进度，核对 GPU、实验版本和运行条件"
+  default_prompt: "用 $gpu-lab 只读查看有哪些 GPU 可用，并说明跳过其他设备的原因。"

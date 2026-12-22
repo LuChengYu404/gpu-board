@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!dashboard/
+dashboard/**
+!dashboard/board.py
+!dashboard/marks.py
+!dashboard/server.py
+!dashboard/serve.py
+!dashboard/validation.py
+!dashboard/view.html

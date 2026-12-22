@@ -1,0 +1,17 @@
+[
+  {
+    "id": "worker",
+    "name": "训练机",
+    "model": "GPU A",
+    "policy": "open",
+    "note": "有计算进程时跳过"
+  },
+  {
+    "id": "service",
+    "name": "推理机",
+    "model": "GPU B",
+    "policy": "reserved",
+    "monitor_only": true,
+    "experiment": {"name": "示例实验", "period": 1000}
+  }
+]

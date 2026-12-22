@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAS · GPU 看板</title>
+<style>
+*{box-sizing:border-box}
+:root{--fg:#142e36;--muted:#587078;--line:#dce5e6;--green:#04765c;--mint:#def5eb;--blue:#3455ac}
+body{margin:0;background:#f4f7f7;color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1130px;margin:auto;padding:0 36px}
+nav{background:#142f36;color:#fff}
+nav .wrap,.flex,.actions,.legend,.brand,.badge,.live,.end{display:flex;align-items:center;gap:10px}
+nav .wrap{height:66px;justify-content:space-between}
+.brand{font-size:19px;font-weight:650;letter-spacing:.2px}
+.badge,.live{font-size:12px;font-weight:550;border-radius:6px;padding:4px 9px;gap:6px;white-space:nowrap}
+.live{color:#fff0c7;background:#523f28}
+.online,.open{color:var(--green);background:var(--mint)}
+.offline,.paused{color:#556570;background:#e9eef1}
+.reserved{color:#364ea1;background:#e9edff}
+.short{background:#fff1d7;color:#8a5101}
+.dot{width:7px;height:7px;border-radius:100%;background:currentColor;display:inline-block}
+button,input,textarea{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #d3dddf;padding:8px 13px;background:white;border-radius:9px;cursor:pointer;white-space:nowrap;font-size:13px;font-weight:550}
+button:hover{border-color:#9db4b8;background:#f1f6f7}
+button.primary{background:#0a745f;color:#fff;border-color:#0a745f}
+button.primary:hover{background:#08614f}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #82bee0;outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+h1{font-size:26px;letter-spacing:.03em}
+h2{font-size:18px}
+.flex{justify-content:space-between}
+.head{margin:32px 0 21px}
+.small,.sub{color:var(--muted);font-size:13px}
+.sub{margin-top:6px}
+.cards{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+article,.strip{background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 4px #193d4503}
+article{padding:20px;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.device{font-weight:640;font-size:16px}
+.model{font-size:21px;letter-spacing:-.6px;margin:3px 0 12px;line-height:1.35}
+.gpu{margin-top:9px}
+.track{height:6px;background:#e9eff1;border-radius:4px;overflow:hidden;margin:6px 0 14px}
+.track i{display:block;height:100%;border-radius:4px;background:#2a9c82}
+.res .track i{background:#7085d0}
+.stats{display:flex;align-items:baseline;justify-content:space-between;color:var(--muted);font-size:13px}
+.stats b{font-size:16px;font-weight:620;color:var(--fg)}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:1px 0 12px;gap:6px}
+.metrics b{display:block;color:var(--fg);font-size:14px;font-weight:600;margin-top:1px}
+.metrics span,.meta{font-size:12px;color:var(--muted)}
+.meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.empty{display:flex;flex-direction:column;justify-content:center;align-items:center;flex-grow:1;gap:12px;min-height:194px;font-size:13px;color:var(--muted);padding-bottom:20px}
+.empty svg{width:46px;stroke:#91a6ac}
+.cardTail{margin-top:auto;border-top:1px solid var(--line);padding-top:14px}
+.edit{font-size:12px;padding:5px 10px}
+.note{font-size:13px;white-space:pre-wrap;margin:11px 0 0;line-height:1.6;min-height:42px;color:#415760}
+.strip{margin:20px auto 0;overflow:hidden}
+.strip .top{padding:16px 20px;border-bottom:1px solid var(--line)}
+.route{display:grid;grid-template-columns:135px 1fr 1fr;gap:15px;padding:12px 20px;align-items:center;font-size:13px}
+.route+.route{border-top:1px solid #e8eeee}
+.route .ok{color:var(--green);font-weight:600}
+.route .why{color:var(--muted);overflow-wrap:anywhere}
+.route strong{overflow-wrap:anywhere}
+footer{margin:17px 2px 28px;color:var(--muted);font-size:12px;line-height:1.85}
+dialog{background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px #19383a32;color:var(--fg);width:min(470px,94vw);padding:23px}
+dialog::backdrop{background:#09252b66}
+dialog h2{font-size:20px}
+label.opt{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.opt:has(:checked){border-color:#198d73;background:#effaf6}
+label .small{display:block;font-size:12px}
+.opt input{accent-color:var(--green)}
+#options{display:grid;gap:7px;margin:16px 0}
+textarea{width:100%;padding:10px;font-size:14px;resize:vertical;border:1px solid #bfd0d4;border-radius:9px;margin:6px 0 12px}
+.end{justify-content:flex-end;margin-top:10px}
+pre{font:12px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto;background:#f2f6f6;padding:14px;border-radius:10px}
+#dataModal{width:min(690px,94vw)}
+.error{font-size:13px;color:#9a411c;background:#fff1dd;padding:9px 12px;border-radius:8px;margin-bottom:10px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);font-size:13px;background:#18353d;color:white;padding:10px 17px;border-radius:10px}
+@media(max-width:990px){.wrap{padding:0 20px}.cards{gap:10px}article{padding:15px}.metrics span{font-size:11px}.model{font-size:19px}.stats b{font-size:14px}.meta{font-size:11px}}
+@media(max-width:810px){.cards{grid-template-columns:1fr}.empty{min-height:120px}.head{flex-wrap:wrap;margin-top:18px}.note{min-height:0}.route{grid-template-columns:90px 1fr;gap:4px}.route .why{grid-column:2}.strip .top{align-items:flex-start;flex-direction:column;gap:3px}.wrap{padding:0 15px}.meta,.metrics span{font-size:12px}.stats b{font-size:16px}h1{font-size:22px}nav .wrap{height:57px}.end{flex-wrap:wrap}.actions{flex-wrap:wrap}.device{font-size:15px}}
+#experiment .top {gap:12px;flex-wrap:wrap}
+#experiment .row {display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0;max-width:100%}
+#experiment .row h2,dialog h2,.meta span,.device{min-width:0;overflow-wrap:anywhere}
+#experiment .next>* {min-width:0;overflow-wrap:anywhere}
+#experiment .slot {padding:17px 20px 15px}
+#experiment .numbers {display:grid;grid-template-columns:1.12fr 1.08fr 1fr 1fr 1fr;gap:14px}
+#experiment .numbers div {min-width:0;overflow-wrap:anywhere}
+#experiment .numbers b {font-size:19px;font-weight:610;display:block;line-height:1.6;letter-spacing:-.2px}
+#experiment .numbers span{font-size:12px;color:var(--muted)}
+#experiment .next {margin-top:16px;font-size:13px;gap:6px;flex-wrap:wrap}
+#experiment .track {height:7px;margin-bottom:5px}
+#experiment .track i {background:#667ccf}
+#experiment .entry {color:var(--blue)}
+#experiment .quiet {font-size:12px;color:var(--muted);margin-top:7px}
+article .stamp{font-size:12px;color:var(--muted)}
+@media(max-width:720px){#experiment .numbers{grid-template-columns:repeat(2,minmax(0,1fr))}#experiment .numbers b{font-size:17px}#experiment .top h2{font-size:16px} #experiment .slot{padding:13px 16px}#experiment .row{gap:7px}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+<div class="brand"><svg width="27" height="26" viewBox="0 0 29 27" fill="none" aria-hidden="true"><rect x="1" y="1" width="11" height="11" rx="3" fill="#4acfae"/><rect x="16" y="1" width="11" height="11" rx="3" fill="#b5f1d7"/><rect x="1" y="16" width="11" height="10" rx="3" fill="#7addc0"/><rect x="16" y="16" width="11" height="10" rx="3" fill="#4acfae"/></svg>GPU 看板</div>
+<span id="mode" class="live">离线演示 · 模拟数据</span>
+</div></nav>
+<main class="wrap">
+<div class="flex head"><div><h1>设备状态</h1><p id="summary" class="sub"></p></div>
+<div class="actions"><button id="refresh" hidden>刷新</button><button id="reset">恢复示例</button><button class="primary" id="json">查看 Agent 数据</button></div></div>
+<div id="notice" class="error" hidden role="alert"></div>
+<section id="cards" class="cards" aria-label="设备卡片"></section>
+<section id="experiment" aria-label="实验进度" hidden></section>
+<section class="strip"><div class="flex top"><h2>可选设备</h2><span class="small">按人工标记、数据时效和计算进程筛选</span></div><div id="routes"></div></section>
+<footer id="foot"></footer>
+</main>
+<dialog id="editor"><form id="form">
+<h2 id="title">编辑标记</h2><p class="sub">标记供 Agent 选卡参考，不会中断正在运行的任务。</p>
+<div id="options"></div><label for="note">备注</label><textarea id="note" rows="2" maxlength="100" placeholder="项目用途、时间限制或其他注意事项"></textarea>
+<div id="err" class="error" role="alert" hidden></div>
+<div class="end"><button type="button" id="cancel">取消</button><button type="submit" id="save" class="primary">保存标记</button></div>
+</form></dialog>
+<dialog id="dataModal"><div class="flex"><h2>Agent 数据</h2><button id="close">关闭</button></div><p class="sub" id="dataNote"></p><pre id="raw"></pre><div class="end"><button id="copy">复制 JSON</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const boot=/*BOOT*/null;
+const $=id=>document.getElementById(id);
+const plain=x=>['string','number','boolean'].includes(typeof x)?String(x):'—';
+const esc=x=>plain(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const width=v=>Number.isFinite(v)?Math.min(100,Math.max(0,v)):0;
+const num=(v,unit)=>Number.isFinite(v)?Math.round(v)+unit:'—';
+const gib=v=>Number.isFinite(v)?(v/1024).toFixed(1):'—';
+const labels={open:'允许实验',short:'仅短任务',reserved:'推理保留',paused:'暂停使用'};
+const tips={open:'Agent 可以考虑这台设备，仍需核对显存。',short:'只供可中断、能及时完成的短实验。',reserved:'保留给模型服务，跳过新的训练任务。',paused:'暂不作为候选，直到再次手动修改。'};
+const policyOf=d=>typeof d.policy==='string'&&Object.hasOwn(labels,d.policy)?d.policy:'paused';
+const live=boot?.data?.mode==='live',key='gpuBoardPreview';
+let data=boot?.data,active=null,updating=false,failed=false,toastTimer;
+function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,2300)}
+function demoRead(){
+ let marks={};try{marks=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+ for(const d of data.devices){
+  if(d.monitor_only)continue;
+  const m=marks?.[d.id];
+  if(m&&typeof m.policy==='string'&&Object.hasOwn(labels,m.policy)&&typeof m.note==='string'){d.policy=m.policy;d.note=m.note}
+  const policy=policyOf(d);
+  d.reason=!d.online?(d.error||'未连接'):['paused','reserved'].includes(policy)?labels[policy]:d.gpus.some(g=>g.no_compute_process===true)?'':'有计算进程';
+  d.eligible=!d.reason;
+  d.candidate_indices=d.gpus.filter(g=>d.eligible&&g.no_compute_process===true).map(g=>g.index);
+ }
+}
+const clock=stamp=>Number.isFinite(stamp)?new Date(stamp*1000).toLocaleTimeString('zh-CN',{hour12:false}):'—';
+function readings(g,multi){
+ const ratio=Number.isFinite(g.total_mib)&&g.total_mib>0&&Number.isFinite(g.used_mib)?100*g.used_mib/g.total_mib:0;
+ const entry=(label,v,pct)=>'<div class="stats"><span>'+esc(label)+'</span><b>'+esc(v)+'</b></div><div class="track"><i style="width:'+width(pct)+'%"></i></div>';
+ return '<div class="gpu">'+(multi?'<h3>GPU '+esc(g.index)+' · '+esc(g.name)+'</h3>':'')+
+ entry('GPU 利用率',num(g.util,'%'),g.util)+entry('已用显存',gib(g.used_mib)+' / '+gib(g.total_mib)+' GiB',ratio)+
+ '<div class="metrics">'+[['计算进程',g.compute_pids?.length??'未知'],['温度',num(g.temp_c,'°C')],['功耗',num(g.power_w,' W')]].map(([l,v])=>'<div><span>'+l+'</span><b>'+esc(v)+'</b></div>').join('')+'</div></div>';
+}
+function card(d){
+ const up=d.online,show=d.gpus.length>0,policy=policyOf(d);
+ const model=show?d.gpus.length>1?d.gpus.length+' 张 GPU':plain(d.gpus[0].name||d.model).replace(/^NVIDIA (GeForce )?/,''):d.model;
+ const msg=d.error||(up?'未采集到 GPU 数据':'未收到状态');
+ const meta=d.monitor_only?'<span>'+(d.experiment?.name?esc(d.experiment.name)+' · ':'')+'只读</span>':up?'<span>CPU '+num(d.cpu_pct,'%')+'</span><span>内存 '+num(d.ram_used_gib,'')+' / '+num(d.ram_total_gib,' GiB')+'</span>':'<span>'+(d.source==='report'?'单向上报':'SSH 采集')+'</span>';
+ return '<article class="'+(d.policy==='reserved'?'res':'')+'"><div class="flex"><span class="device">'+esc(d.name)+'</span><span class="badge '+(up?'online':'offline')+'"><i class="dot"></i>'+(up?'在线':'未连接')+'</span></div><h2 class="model">'+esc(model)+'</h2>'+
+ (show?d.gpus.map(g=>readings(g,d.gpus.length>1)).join(''):'<div class="empty"><svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 5L42 41M4 18Q7 14 11 13M18 10Q34 7 44 18M11 26Q15 22 19 22M32 23L36 26M18 34Q24 30 29 34M24 41H24.1"/></svg>'+esc(msg)+'</div>')+
+ '<div class="meta">'+meta+(d.sampled_at?'<span class="stamp">采样 '+clock(d.sampled_at)+'</span>':'')+(d.port?'<span>端口 '+esc(d.port)+(d.port_open==null?' 未知':d.port_open?' 可达':' 不可达')+'</span>':'')+'</div>'+
+ '<div class="cardTail"><div class="flex">'+(d.monitor_only?'<span class="badge reserved">只读监控</span><span class="small">不参与选卡</span>':'<span class="badge '+policy+'">'+labels[policy]+'</span><button class="edit" data-id="'+esc(d.id)+'">修改标记</button>')+'</div><p class="note">'+esc(d.note||'暂无备注')+'</p>'+(d.claim?'<div class="small">'+esc(d.claim.owner)+' 临时占用至 '+clock(d.claim.expires)+'</div>':'')+'</div></article>';
+}
+function renderJob(node){
+ const {name,period}=node.experiment;
+ const job=node.online?node.progress:null;
+ const timed=Number.isFinite(job?.updated_at)&&Number.isFinite(data.now);
+ const stale=job&&(!timed||data.now-job.updated_at>120)&&!['complete','stopped','yield'].includes(job.stage);
+ const stages={training:'训练中',validating:'正在验证',starting:'启动中',stopped:'训练已停止',complete:'已完成',yield:'已让出显卡',waiting:'等待中',unknown:'待核实'};
+ const running=job&&!stale&&job.stage==='training';
+ const state=typeof job?.stage==='string'&&Object.hasOwn(stages,job.stage)?stages[job.stage]:stages.unknown;
+ const label=!job?(node.online?'等待进度':'设备离线'):stale?'日志未更新':state;
+ const when=timed?new Date(job.updated_at*1000).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'';
+ const title='<div class="flex top"><div class="row"><h2>'+esc(node.name)+' · '+esc(name)+' 训练进度</h2><span class="badge '+(running?'online':'reserved')+'">'+esc(label)+'</span></div><span class="small">'+(when?'日志更新 '+esc(when):'')+'</span></div>';
+ if(!job)return title+'<div class="slot small">暂时没有可用的进度数据。</div>';
+ const fmt=(n,p)=>Number.isFinite(n)?n.toFixed(p):'—';
+ const integer=n=>Number.isSafeInteger(n)?n.toLocaleString('zh-CN'):'—';
+ const stats=[['当前步数',integer(job.step)],['训练损失',fmt(job.loss,5)],['上次验证步数',integer(job.last_dev_step)],['验证 EMA MAE',fmt(job.last_dev_ema,6)],['最佳 EMA MAE',fmt(job.best_ema,6)]];
+ let details='<div class="numbers">'+stats.map(([label,val])=>'<div><span>'+label+'</span><b>'+esc(val)+'</b></div>').join('')+'</div>';
+ if(running&&Number.isSafeInteger(period)&&period>0&&Number.isSafeInteger(job.step)&&job.step>=0){
+   const last=Number.isSafeInteger(job.last_dev_step)&&job.last_dev_step>=0&&job.last_dev_step<=job.step?job.last_dev_step:0;
+   const next=Math.max(Math.ceil(job.step/period)*period,last+period);
+   const left=next-job.step;
+   const minutes=Number.isFinite(job.seconds_per_step)&&job.seconds_per_step>0?Math.ceil(left*job.seconds_per_step/60):null;
+   const eta=minutes?' · 约 '+integer(minutes)+' 分钟':'';
+   details+='<div class="flex next"><b class="entry">下次验证 · 第 '+integer(next)+' 步</b><span>还差 '+integer(left)+' 步'+eta+'</span></div><div class="track"><i style="width:'+width(100*(1-left/period))+'%"></i></div>';
+   details+='<div class="quiet">每 '+integer(period)+' 步验证一次。进度条仅显示本轮验证间隔内的进度。</div>';
+ }else if(stale){details+='<div class="quiet">超过 120 秒未写入新进度，请核对任务日志。</div>'}
+ return title+'<div class="slot">'+details+'</div>';
+}
+function render(){
+ const ds=data.devices;
+ for(const d of ds){
+  if(d.monitor_only){
+   d.eligible=false;d.candidate_indices=[];
+   if(d.online||!d.reason)d.reason='只读监控';
+  }else if(!d.online||['reserved','paused'].includes(policyOf(d))){
+   d.eligible=false;d.candidate_indices=[];
+   if(!d.reason)d.reason=d.online?labels[policyOf(d)]:'设备离线';
+  }
+ }
+ const ok=ds.filter(d=>d.eligible).length;
+ $('summary').textContent=ds.length+' 台设备　·　'+ds.filter(d=>d.online).length+' 台在线　·　'+ok+' 台可选';
+ $('mode').textContent=live?(failed?'刷新失败 · 暂停选卡':'NAS 看板 · '+clock(data.now)):'离线演示 · 模拟数据';
+ $('mode').className='live '+(live&&!failed?'online':'');
+ $('reset').hidden=live;$('refresh').hidden=!live;
+ $('cards').innerHTML=ds.map(card).join('');
+ const jobs=ds.filter(d=>d.experiment);
+ $('experiment').hidden=jobs.length===0;
+ $('experiment').innerHTML=jobs.map(d=>'<section class="strip">'+renderJob(d)+'</section>').join('');
+ for(const b of document.querySelectorAll('[data-id]'))b.onclick=()=>edit(ds.find(d=>plain(d.id)===b.dataset.id));
+ if($('editor').open&&!ds.some(d=>d.id===active?.id&&!d.monitor_only)){
+  $('editor').close();toast('设备已移除或改为只读，未提交标记');
+ }
+ $('routes').innerHTML=ds.slice().sort((a,b)=>Number(b.eligible)-Number(a.eligible)).map(d=>{
+  let msg=d.eligible?(d.policy==='short'?'仅可考虑短实验':'可选，启动前确认'):'跳过';
+  const why=d.eligible?d.gpus.filter(g=>d.candidate_indices.includes(g.index)).map(g=>'GPU '+plain(g.index)+' 空闲显存 '+gib(g.free_mib)+' GiB').join('，'):d.reason;
+  return '<div class="route"><strong>'+esc(d.name)+'</strong><span class="'+(d.eligible?'ok':'small')+'">'+msg+'</span><span class="why">'+esc(why)+'</span></div>';
+ }).join('')||'<p class="small">请先在 devices.json 登记设备。</p>';
+ $('foot').textContent=live?'每 5 秒刷新，120 秒未上报的设备不参与选卡。标记保存在 NAS。Agent 启动实验前仍须在目标机确认显存、进程和项目环境。':'你可以修改卡片上的标记，观察候选列表和 JSON 的变化。此页使用模拟数据，修改仅在当前浏览器生效。';
+}
+function edit(d){
+ if(!d||d.monitor_only)return;
+ active={...d};$('title').textContent=d.name+' · 修改标记';$('note').value=d.note;
+ $('options').innerHTML=Object.entries(labels).map(([k,v])=>'<label class="opt"><input type="radio" name="policy" value="'+k+'" '+(k===d.policy?'checked':'')+'><div><b>'+v+'</b><span class="small">'+tips[k]+'</span></div></label>').join('');
+ $('err').hidden=true;$('editor').showModal();
+}
+$('cancel').onclick=()=>$('editor').close();
+$('form').onsubmit=async e=>{
+ e.preventDefault();
+ if(!active||!data.devices.some(d=>d.id===active.id&&!d.monitor_only)){
+  $('editor').close();toast('此设备不允许修改标记');return;
+ }
+ $('save').disabled=true;
+ const p={id:active.id,note:$('note').value.trim(),policy:new FormData($('form')).get('policy'),revision:active.revision};
+ try{
+  if(live){
+   const r=await fetch('/mark',{method:'POST',headers:{'Content-Type':'application/json','X-Board-Key':boot.csrf},body:JSON.stringify(p)});
+   if(!r.ok)throw Error(r.status===409?'状态已经改变，请取消后重新编辑。':'保存失败，请重新打开看板。');
+   const d=data.devices.find(d=>d.id===p.id&&!d.monitor_only);
+   if(d){Object.assign(d,p);d.revision++;d.eligible=false;d.reason='等待复核';d.candidate_indices=[]}
+   await reload(true);
+  }else{
+   Object.assign(data.devices.find(d=>d.id===active.id),p);
+   try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(data.devices.map(d=>[d.id,{policy:d.policy,note:d.note}]))))}catch{}
+   demoRead();render();
+  }
+  $('editor').close();toast(live?'已保存标记':'已更新演示标记');
+ }catch(e){$('err').textContent=e.message;$('err').hidden=false}
+ finally{$('save').disabled=false}
+};
+$('reset').onclick=()=>{try{localStorage.removeItem(key)}catch{}location.reload()};
+$('json').onclick=()=>{$('raw').textContent=JSON.stringify(data,null,2);$('dataNote').textContent=live?'当前快照 · '+location.origin+'/status.json':'仅为示例。Agent 应只使用 mode 为 live 的实时数据。';$('dataModal').showModal()};
+$('close').onclick=()=>$('dataModal').close();
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('raw').textContent);$('copy').textContent='已复制';setTimeout(()=>$('copy').textContent='复制 JSON',1300)}catch{const r=document.createRange();r.selectNodeContents($('raw'));const s=window.getSelection();s.removeAllRanges();s.addRange(r);$('copy').textContent='已选中，请复制'}};
+let serial=0;
+async function reload(force=false){
+ if(!live||updating&&!force)return;
+ const seq=++serial;updating=true;$('refresh').disabled=true;
+ try{
+  const r=await fetch('/status.json',{cache:'no-store',signal:AbortSignal.timeout(22000)});
+  if(!r.ok)throw Error();
+  const fresh=await r.json();if(seq!==serial)return;
+  if(fresh.mode!=='live')throw Error();
+  data=fresh;failed=false;$('notice').hidden=true;
+ }catch{
+  if(seq!==serial)return;
+  failed=true;$('notice').textContent='刷新失败，当前读数为旧快照，请勿据此使用设备。';$('notice').hidden=false;
+  for(const d of data.devices){d.eligible=false;d.reason='采样失败';d.candidate_indices=[];d.online=false;d.gpus=[];d.error='需要重新采样';d.port_open=null}
+ }finally{if(seq===serial){updating=false;$('refresh').disabled=false;render()}}
+}
+$('refresh').onclick=()=>reload();
+if(data){
+ if(!live)demoRead();render();
+ if(live){
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});
+  setInterval(()=>{if(!document.hidden)reload()},5000);
+  setInterval(()=>{let changed=false;for(const d of data.devices){if(d.online&&Date.now()/1000>=d.valid_until){Object.assign(d,{online:false,eligible:false,gpus:[],candidate_indices:[],reason:'数据过期',error:'数据过期',port_open:null});changed=true}}if(changed)render()},1000);
+ }
+}else $('summary').textContent='请打开独立预览或运行看板工具。';
+</script>
+</body>
+</html>
