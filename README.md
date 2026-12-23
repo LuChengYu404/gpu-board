@@ -2,12 +2,13 @@
 
 [![Tests](https://github.com/LuChengYu404/gpu-board/actions/workflows/image.yml/badge.svg)](https://github.com/LuChengYu404/gpu-board/actions/workflows/image.yml)
 
-轻量的个人 GPU 看板。算力机主动向内网服务上报，浏览器和 Agent 读取同一份状态。NAS 只运行一个容器，使用 SQLite 保存标记和启动占用。项目代码与模型留在各自的工作目录。
+轻量的个人 GPU 看板。NAS 可以用独立的只读 SSH 密钥查询算力机，也可接收算力机主动上报。浏览器和 Agent 读取同一份状态，SQLite 保存标记和启动占用。项目代码与模型留在各自的工作目录。
 
 | 组件 | 功能 |
 | --- | --- |
 | [看板](dashboard/) | 显存、利用率、功耗、计算进程、设备策略和训练进度。页面在前台每 5 秒刷新 |
-| [采集器](docs/collector.md) | 在算力机上读取 NVIDIA 指标和可选的实验数值。支持独立令牌、HTTPS 和受限 SSH 中继 |
+| [NAS 主动查询](docs/pull.md) | 每台设备独立轮询，默认示例间隔 5 秒。支持只读 SSH 探针、主机公钥校验和 HTTPS |
+| [算力机主动上报](docs/collector.md) | 在算力机上读取 NVIDIA 指标和可选的实验数值。支持独立令牌、HTTPS 和受限 SSH 中继 |
 | [GPU Lab Skill](skills/gpu-lab/SKILL.md) | 查看状态、核对候选 GPU、临时占用整机、按提交准备 Git worktree。实验由已有的远程通道启动 |
 
 ## 如何发布和更新
@@ -22,14 +23,19 @@
 - 在仓库目录运行以下命令，将示例版本号换成本次发布的版本号。
 
 ```bash
-gh release create v1.0.2 --target main --generate-notes
+gh release create v1.1.1 --target main --generate-notes
 ```
 
-发布工作流会构建并测试 Linux amd64 镜像，通过后将版本标签和 `ghcr.io/luchengyu404/gpu-board:stable` 推送到 GHCR。工作流不访问 NAS。
+从 v1.1.0 起，工作流在同一 GHCR 包 `ghcr.io/luchengyu404/gpu-board` 中发布两份 Linux amd64 镜像。每份都有正式版本标签，测试通过且匿名拉取核验成功后，先更新采集器渠道，最后更新看板渠道。工作流不访问 NAS。
 
-- 已在 NAS 配置本地自动更新任务时，由 NAS 定期检查 `stable`，发现新镜像后拉取并重建看板服务。默认 Compose 仅运行看板。手动更新时，在绿联 Docker 原项目中重新部署并勾选「拉取最新镜像」。仅重启现有容器不会换镜像。
-- 首次从旧版离线镜像切换或需要回退时，请先读[迁移与回退](docs/upgrade.md)。需要固定版本时，可使用版本标签或发布摘要中的镜像 digest。
-- 若只有看板页面或服务端更新，无需同步算力机代码。若修改了采集器或 Skill，按需在对应机器更新 Git 工作区并测试兼容性。
+| 组件 | 固定版本示例 | 自动更新渠道 |
+| --- | --- | --- |
+| 看板 | `v1.1.0` | `stable` |
+| SSH 采集器 | `collector-v1.1.0` | `collector-stable` |
+
+- 默认 Compose 只运行看板。已有主动上报的设备可继续使用，需要从 NAS 查询时按[主动采集说明](docs/pull.md)单独部署采集器。
+- [双服务更新器](deploy/README.md)每轮间隔 5 分钟，对照两份版本标签和源提交，确认配套后才重建有变化的服务。仅有旧版看板更新器的部署需要一次人工迁移。
+- [迁移与回退](docs/upgrade.md)介绍原有数据和认证配置的保留方式。升级镜像不会更改远端探针、SSH 授权、训练脚本或本机 Skill。
 
 ## 本地试用
 
@@ -83,6 +89,8 @@ python3 -B -m unittest discover -s tests
 docker compose config -q
 docker build --platform linux/amd64 -t gpu-board:check .
 python3 -B tools/test_image.py gpu-board:check
+docker build --platform linux/amd64 -t gpu-board:collector-check collector
+python3 -B tools/test_collector_image.py gpu-board:collector-check
 ```
 
 测试使用模拟数据和临时配置。容器测试会核验 HTTPS、角色认证、上报接口、标记持久化和重建后的证书复用。无需 GPU 或真实算力机。

@@ -1,0 +1,18 @@
+services:
+  collector:
+    image: ghcr.io/luchengyu404/gpu-board:collector-stable
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: [vault:/vault:ro]
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=8m"]
+    environment: [COLLECTOR_JSON, COLLECTOR_CA_PEM]
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "3"
+volumes:
+  vault:

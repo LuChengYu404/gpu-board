@@ -1,0 +1,23 @@
+services:
+  board:
+    image: ghcr.io/luchengyu404/gpu-board:stable
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "__IP__:8787:8787"
+    environment:
+      BOARD_ORIGIN: "https://__IP__:8787"
+    volumes:
+      - board_data:/data
+      - board_config_v1:/config:ro
+    healthcheck:
+      test: ["CMD","python","-c","import socket;socket.create_connection(('127.0.0.1',8787),2).close()"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+volumes:
+  board_data:
+  board_config_v1:

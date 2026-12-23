@@ -20,11 +20,15 @@ jobs:
           persist-credentials: false
       - name: Unit and API tests
         run: python3 -B -m unittest discover -s tests
-      - name: Check Compose and build an isolated image
+      - name: Check Compose and test both images
         run: |
           docker compose config -q
+          python3 -B deploy/render.py --board-project gpu-web --collector-project gpu-poll --board-ip 127.0.0.1 > "$RUNNER_TEMP/updater.yaml"
+          docker compose -p gpu-update -f "$RUNNER_TEMP/updater.yaml" config -q
           docker build --platform linux/amd64 -t gpu-board:check .
           python3 -B tools/test_image.py gpu-board:check
+          docker build --platform linux/amd64 -f collector/Dockerfile -t gpu-board:collector-check collector
+          python3 -B tools/test_collector_image.py gpu-board:collector-check
 
   publish:
     if: >-
@@ -45,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build and verify the exact release image
+      - name: Build and verify the exact release pair
         shell: bash
         run: |
           set -euo pipefail
@@ -60,14 +64,20 @@ jobs:
             echo "Keeping stable at $current. Publish a higher version." >&2
             exit 1
           fi
-          docker build --platform linux/amd64 \
-            --build-arg "BOARD_VERSION=$GITHUB_REF_NAME" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
+          common=(
+            --platform linux/amd64
+            --build-arg "BOARD_VERSION=$GITHUB_REF_NAME"
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            --label "org.opencontainers.image.revision=$GITHUB_SHA"
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME"
+          )
+          docker build "${common[@]}" --label org.opencontainers.image.title=gpu-board \
             -t "$image:$GITHUB_REF_NAME" .
+          docker build "${common[@]}" --label org.opencontainers.image.title=gpu-board-collector \
+            -f collector/Dockerfile -t "$image:collector-$GITHUB_REF_NAME" collector
           python3 -B tools/test_image.py "$image:$GITHUB_REF_NAME" "$GITHUB_REF_NAME"
-      - name: Publish version and stable tags to GHCR
+          python3 -B tools/test_collector_image.py "$image:collector-$GITHUB_REF_NAME" "$GITHUB_REF_NAME"
+      - name: Publish the pair to GHCR and promote board stable last
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -85,17 +95,34 @@ jobs:
             echo "Confirmed public package visibility."
           }
           check_package
-          export DOCKER_CONFIG="$(mktemp -d)"
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          anonymous=$(mktemp -d)
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$GITHUB_REF_NAME"
+          board="$IMAGE:$GITHUB_REF_NAME"
+          collector="$IMAGE:collector-$GITHUB_REF_NAME"
+          board_id=$(docker image inspect --format '{{.Id}}' "$board")
+          collector_id=$(docker image inspect --format '{{.Id}}' "$collector")
+          verify_public() {
+            local tag=$1 expected=$2 title=$3
+            DOCKER_CONFIG="$anonymous" docker pull "$tag"
+            test "$(docker image inspect --format '{{.Id}}' "$tag")" = "$expected"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$tag")" = "$GITHUB_REF_NAME"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tag")" = "$GITHUB_SHA"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.title"}}' "$tag")" = "$title"
+            printf '%s ' "$tag" >> "$GITHUB_STEP_SUMMARY"
+            docker image inspect --format '{{index .RepoDigests 0}}' "$tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          docker push "$board"
+          docker push "$collector"
           check_package
-          docker pull "$IMAGE:$GITHUB_REF_NAME"
-          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE:$GITHUB_REF_NAME")" = "$GITHUB_SHA"
-          docker tag "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:stable"
+          verify_public "$board" "$board_id" gpu-board
+          verify_public "$collector" "$collector_id" gpu-board-collector
+          # Consumers discover the release via stable and pin the matching collector-vX.Y.Z.
+          docker tag "$collector_id" "$IMAGE:collector-stable"
+          docker push "$IMAGE:collector-stable"
+          verify_public "$IMAGE:collector-stable" "$collector_id" gpu-board-collector
+          docker tag "$board_id" "$IMAGE:stable"
           docker push "$IMAGE:stable"
-          # Verify access under a clean Docker config with no saved GitHub credentials.
-          anonymous="$(mktemp -d)"
-          DOCKER_CONFIG="$anonymous" docker pull "$IMAGE:stable"
-          test "$(docker image inspect --format '{{.Id}}' "$IMAGE:$GITHUB_REF_NAME")" = "$(docker image inspect --format '{{.Id}}' "$IMAGE:stable")"
-          docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:stable" | tee -a "$GITHUB_STEP_SUMMARY"
+          verify_public "$IMAGE:stable" "$board_id" gpu-board
