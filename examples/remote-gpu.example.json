@@ -1,0 +1,36 @@
+{
+  "provider": "colab",
+  "slot": 1,
+  "sampled_at": 1700000000,
+  "account": {
+    "status": "ok",
+    "sampled_at": 1699999985,
+    "assignments": 1,
+    "balance_cu": 32.5,
+    "rate_cu_h": 1.4,
+    "accelerators": [
+      "T4"
+    ]
+  },
+  "queue": {
+    "ready": 2,
+    "running": 1,
+    "done": 5,
+    "failed": 0,
+    "drain": false
+  },
+  "session": {
+    "phase": "training",
+    "updated_at": 1699999995,
+    "track": "synthetic",
+    "step": 35,
+    "steps": 100
+  },
+  "gpu": {
+    "sampled_at": 1699999990,
+    "model": "T4",
+    "util": 84,
+    "used_mib": 8132,
+    "total_mib": 15360
+  }
+}

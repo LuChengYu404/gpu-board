@@ -74,6 +74,30 @@ class BoardTests(unittest.TestCase):
         return self.request("/api/report/" + node, self.publishers[node],
                             {**sample(node), **overrides})[0]
 
+    def test_remote_gpu_is_visible_but_never_selectable(self):
+        slot = json.loads((BASE / 'examples/remote-gpu.example.json').read_text())
+        with patch.object(time, 'time', return_value=slot['sampled_at']):
+            self.ready()
+            self.assertEqual(self.report(remote_gpus=[slot]), 200)
+            code, response = self.request('/status.json', self.agent)
+            self.assertEqual(code, 200)
+            self.assertEqual(len(response["devices"]), 3)
+            self.assertEqual(len(response["remote_gpus"]), 1)
+            remote = response["remote_gpus"][0]
+            self.assertEqual(remote['source'], 'worker')
+            self.assertTrue(remote['monitor_only'])
+            self.assertFalse(remote['eligible'])
+            self.assertNotIn('id', remote)
+            self.assertEqual(remote['gpu']['util'], 84)
+            self.assertTrue(self.row()['eligible'])
+            self.assertNotEqual(self.hold('colab')[0], 200)
+            self.assertIn('远程 GPU', self.request('/', self.admin)[1])
+            self.assertEqual(self.report(remote_gpus=[dict(slot, token='never relay')]), 200)
+            status = self.request('/status.json', self.agent)[1]
+            self.assertEqual(status['remote_gpus'], [])
+            self.assertNotIn('never relay', str(status))
+            self.assertTrue(self.row()['eligible'])
+
     def ready(self,node="worker"):
         now=int(time.time())
         for delay in (65,35,0):

@@ -6,5 +6,6 @@ dashboard/**
 !dashboard/marks.py
 !dashboard/server.py
 !dashboard/serve.py
+!dashboard/remote_gpu.py
 !dashboard/validation.py
 !dashboard/view.html

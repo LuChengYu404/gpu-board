@@ -93,6 +93,35 @@ pre{font:12px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:any
 #experiment .quiet {font-size:12px;color:var(--muted);margin-top:7px}
 article .stamp{font-size:12px;color:var(--muted)}
 @media(max-width:720px){#experiment .numbers{grid-template-columns:repeat(2,minmax(0,1fr))}#experiment .numbers b{font-size:17px}#experiment .top h2{font-size:16px} #experiment .slot{padding:13px 16px}#experiment .row{gap:7px}}
+#remote .top,#remote .identity,#remote .details{gap:10px;flex-wrap:wrap}
+#remote .identity{display:flex;align-items:center;min-width:0}
+#remote .identity h2,#remote .identity small{overflow-wrap:anywhere}
+#remote .identity h2{font-size:18px}
+#remote .identity small{font-size:12px;color:var(--muted)}
+#remote .cloud{color:var(--blue);display:flex;align-items:center}
+#remote .body{padding:15px 20px 16px}
+#remote .overview{display:grid;grid-template-columns:1.15fr 1fr 1fr 1.75fr;gap:18px;align-items:start}
+#remote .overview>div,#remote .details>div{min-width:0;overflow-wrap:anywhere}
+#remote .overview span,#remote .stamps{font-size:12px;color:var(--muted)}
+#remote b.value{font-size:19px;letter-spacing:-.3px;font-weight:620;display:block;line-height:1.65}
+#remote .queue{display:flex;justify-content:space-between;gap:12px}
+#remote .queue b.value{letter-spacing:0}
+#remote .alert{color:#9a411c}
+#remote .details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+#remote .details .stats{gap:8px;flex-wrap:wrap}
+#remote .details .stats b{font-size:14px}
+#remote .track{margin-bottom:3px}
+#remote .stamps{display:flex;gap:5px 16px;flex-wrap:wrap;margin-top:11px}
+#remote .quiet{color:var(--muted);font-size:13px;margin-top:4px}
+@media(max-width:810px){
+ #remote .overview{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+ #remote .queue{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}
+ #remote .details{grid-template-columns:1fr;gap:10px}
+ #remote .top .small{margin-top:4px}
+ #remote .body,#remote .top{padding:13px 16px}
+ #remote b.value{font-size:16px}
+}
+@media(max-width:420px){#remote .overview{grid-template-columns:repeat(2,minmax(0,1fr))}#remote .resource{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}#remote .resource b.value{font-size:15px}}
 </style>
 </head>
 <body>
@@ -105,6 +134,7 @@ article .stamp{font-size:12px;color:var(--muted)}
 <div class="actions"><button id="refresh" hidden>刷新</button><button id="reset">恢复示例</button><button class="primary" id="json">查看 Agent 数据</button></div></div>
 <div id="notice" class="error" hidden role="alert"></div>
 <section id="cards" class="cards" aria-label="设备卡片"></section>
+<section id="remote" aria-label="远程 GPU" hidden></section>
 <section id="experiment" aria-label="实验进度" hidden></section>
 <section class="strip"><div class="flex top"><h2>可选设备</h2><span class="small">按人工标记、数据时效和计算进程筛选</span></div><div id="routes"></div></section>
 <footer id="foot"></footer>
@@ -189,6 +219,56 @@ function renderJob(node){
  }else if(stale){details+='<div class="quiet">超过 120 秒未写入新进度，请核对任务日志。</div>'}
  return title+'<div class="slot">'+details+'</div>';
 }
+const remoteStates={allocated:'已分配',unallocated:'未分配',auth:'授权待更新',unavailable:'查询失败',refreshing:'读取中',expired:'数据过期'};
+const remoteTracks={base:'基座评测',synthetic:'合成数据训练',adapted:'目标数据微调',direct_mix:'混合数据训练',real_only:'实测数据训练'};
+const remotePhases={waiting:'等待任务',requesting:'申请中',starting:'准备中',training:'训练中',evaluating:'评估中',transferring:'传输中',idle:'等待下一组',releasing:'释放中',check:'待核对释放',unknown:'进度待核实'};
+function expireRemote(r,now){
+ let changed=false;
+ if(failed||now>=r.valid_until){
+  changed=r.queue!=null||r.session!=null||r.gpu!=null;
+  r.queue=r.session=r.gpu=null;
+ }
+ if((failed||now>=Math.min(r.valid_until,r.account_valid_until))&&r.status!=='expired'){
+  r.account=null;r.status='expired';changed=true;
+ }
+ if(r.gpu&&now>=r.gpu.sampled_at+90){r.gpu=null;changed=true}
+ if(r.session&&r.session.phase!=='unknown'&&now>=r.session.updated_at+120){
+  Object.assign(r.session,{phase:'unknown',track:null,step:null,steps:null});changed=true;
+ }
+ return changed;
+}
+function remoteCard(r){
+ const a=r.account,q=r.queue,s=r.session,g=r.gpu;
+ const state=Object.hasOwn(remoteStates,r.status)?remoteStates[r.status]:'状态未知';
+ const tone=r.status==='allocated'?'online':r.status==='unallocated'||r.status==='refreshing'?'offline':'short';
+ const status=s&&Object.hasOwn(remotePhases,s.phase)?remotePhases[s.phase]:'';
+ const money=n=>Number.isFinite(n)?n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
+ const metric=(label,value,cls='')=>'<div class="'+cls+'"><span>'+esc(label)+'</span><b class="value">'+esc(value)+'</b></div>';
+ const icon='<span class="cloud" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 19a5 5 0 0 1-.7-9.95A7 7 0 0 1 19 10.5 4.3 4.3 0 0 1 18 19Z"/><path d="m11 10-2 4h5l-1 2"/></svg></span>';
+ const title='Colab'+(r.slot===1?'':' '+r.slot);
+ const heading=icon+'<h2>'+esc(title)+' · 远程 GPU</h2><span class="badge '+tone+'"><i class="dot"></i>'+esc(state)+'</span>'+
+  (status?'<span class="badge reserved">'+esc(status)+'</span>':'')+
+  (q?.drain?'<span class="badge short">暂停取任务</span>':'');
+ const head='<div class="flex top"><div class="identity">'+heading+'</div><span class="small">由 '+esc(r.source)+' 采集 · 只读</span></div>';
+ const showModel=m=>m==='other'?'其他型号':m;
+ const model=a?.accelerators?.length?a.accelerators.map(showModel).join(' + '):showModel(g?.model);
+ const resource=Number.isInteger(a?.assignments)?a.assignments+' 个'+(model?' · '+model:''):model||'—';
+ let body='<div class="overview">'+metric('活动实例',resource,'resource')+metric('余额 (CU)',money(a?.balance_cu))+metric('用量 (CU/小时)',money(a?.rate_cu_h))+
+  '<div class="queue">'+metric('待训练',q?.ready)+metric('执行中',q?.running)+metric('已完成',q?.done)+metric('失败',q?.failed,q?.failed>0?'alert':'')+'</div></div>';
+ const bar=(name,value,ratio)=>'<div><div class="stats"><span>'+esc(name)+'</span><b>'+esc(value)+'</b></div>'+(Number.isFinite(ratio)?'<div class="track"><i style="width:'+width(ratio)+'%"></i></div>':'')+'</div>';
+ let details='';
+ if(g){
+  const memory=Number.isFinite(g.used_mib)&&g.total_mib>0;
+  details+=bar(showModel(g.model)+' 利用率',num(g.util,'%'),g.util)+bar('已用显存',memory?gib(g.used_mib)+' / '+gib(g.total_mib)+' GiB':'—',memory?100*g.used_mib/g.total_mib:null);
+ }
+ if(s&&Number.isInteger(s.step)&&s.steps>0)details+=bar(Object.hasOwn(remoteTracks,s.track)?remoteTracks[s.track]:'当前阶段',s.step+' / '+s.steps+' 步',100*s.step/s.steps);
+ if(details)body+='<div class="details">'+details+'</div>';
+ if(!q)body+='<p class="quiet">队列状态暂不可用</p>';
+ if(r.status==='allocated'&&!g)body+='<p class="quiet">暂无训练实例的显存和利用率读数</p>';
+ const stamps=[['账号',r.account_at],['队列',q?r.sampled_at:null],['进度',s?.updated_at],['GPU',g?.sampled_at]];
+ body+='<div class="stamps">'+stamps.filter(([,t])=>Number.isFinite(t)).map(([k,t])=>'<span>'+k+'采样 '+esc(clock(t))+'</span>').join('')+'</div>';
+ return '<section class="strip">'+head+'<div class="body">'+body+'</div></section>';
+}
 function render(){
  const ds=data.devices;
  for(const d of ds){
@@ -206,6 +286,10 @@ function render(){
  $('mode').className='live '+(live&&!failed?'online':'');
  $('reset').hidden=live;$('refresh').hidden=!live;
  $('cards').innerHTML=ds.map(card).join('');
+ const remotes=(data.remote_gpus||[]).filter(r=>r.provider==='colab'&&r.monitor_only===true&&r.eligible===false);
+ if(live)for(const r of remotes)expireRemote(r,Date.now()/1000);
+ $('remote').hidden=!remotes.length;
+ $('remote').innerHTML=remotes.map(remoteCard).join('');
  const jobs=ds.filter(d=>d.experiment);
  $('experiment').hidden=jobs.length===0;
  $('experiment').innerHTML=jobs.map(d=>'<section class="strip">'+renderJob(d)+'</section>').join('');
@@ -277,7 +361,7 @@ if(data){
  if(live){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});
   setInterval(()=>{if(!document.hidden)reload()},5000);
-  setInterval(()=>{let changed=false;for(const d of data.devices){if(d.online&&Date.now()/1000>=d.valid_until){Object.assign(d,{online:false,eligible:false,gpus:[],candidate_indices:[],reason:'数据过期',error:'数据过期',port_open:null});changed=true}}if(changed)render()},1000);
+  setInterval(()=>{let changed=false;for(const d of data.devices){if(d.online&&Date.now()/1000>=d.valid_until){Object.assign(d,{online:false,eligible:false,gpus:[],candidate_indices:[],reason:'数据过期',error:'数据过期',port_open:null});changed=true}}for(const r of data.remote_gpus||[]){if(expireRemote(r,Date.now()/1000))changed=true}if(changed)render()},1000);
  }
 }else $('summary').textContent='请打开独立预览或运行看板工具。';
 </script>

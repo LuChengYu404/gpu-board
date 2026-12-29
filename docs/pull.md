@@ -29,7 +29,10 @@ NAS 能直接通过 SSH 访问算力机时，可以在 NAS 上运行独立的采
   dashboard/publish.py
   dashboard/report.py
   dashboard/validation.py
+  dashboard/remote_gpu.py  # 可选，启用远程 GPU 时安装
 ```
+
+若要展示训练平台提供的 Colab 快照，请参阅[远程 GPU 扩展](remote-gpu.md)。已有节点可以保留原有强制命令。
 
 将下面这一行追加到该账号的 `~/.ssh/authorized_keys`，保留原有授权。将 `from` 替换成服务器实际看到的 NAS 出口地址，末尾替换成该机器对应的 NAS 登录公钥。经过 NAT 时，多个客户端可能共用同一个出口，仍需独立密钥和固定命令。
 
@@ -48,7 +51,7 @@ from="192.0.2.10",restrict,command="/usr/bin/timeout 4 /usr/bin/python3 -ISB /op
 ```yaml
 services:
   collector:
-    image: ghcr.io/luchengyu404/gpu-board:collector-v1.1.0
+    image: ghcr.io/luchengyu404/gpu-board:collector-v1.2.0
     restart: unless-stopped
     init: true
     read_only: true

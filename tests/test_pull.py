@@ -125,6 +125,19 @@ class PullTests(unittest.TestCase):
                 app.publish(self.dest, context, 'gpu', self.raw)
             self.assertEqual(client.close.call_count, 3)
 
+    def test_new_collector_retries_legacy_schema_on_board_rollback(self):
+        import json
+        data = dict(json.loads(self.raw), remote_gpus=[{}])
+        self.mock('read_snapshot', return_value=json.dumps(data).encode())
+        post = self.mock('publish', side_effect=[409, 200])
+        with patch.object(app.time, 'time', return_value=1000), \
+             patch.object(app.time, 'sleep', side_effect=KeyboardInterrupt()), \
+             redirect_stdout(StringIO()), self.assertRaises(KeyboardInterrupt):
+            app.poll('gpu', [], self.dest, None, 5, {})
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(json.loads(post.call_args_list[0].args[3]), data)
+        self.assertEqual(json.loads(post.call_args_list[1].args[3]), json.loads(self.raw))
+
     def test_offline_then_recovery_on_fixed_schedule(self):
         self.mock('read_snapshot', side_effect=[subprocess.TimeoutExpired(self.token, 4), self.raw])
         post = self.mock('publish', return_value=200)

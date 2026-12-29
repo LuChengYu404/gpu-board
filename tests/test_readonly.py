@@ -21,7 +21,7 @@ class ReadOnlyProbeTests(unittest.TestCase):
         shutil.copyfile(ROOT / "probes" / "snapshot.py", self.probe)
         dashboard = self.root / "dashboard"
         dashboard.mkdir()
-        for name in ("publish.py", "report.py", "validation.py", "progress.py"):
+        for name in ("publish.py", "report.py", "validation.py", "progress.py", "remote_gpu.py"):
             shutil.copyfile(ROOT / "dashboard" / name, dashboard / name)
         self.local = dashboard / "probe.py"
         self.local.write_text("""
@@ -37,12 +37,12 @@ def probe_local(node):
                          compute_pids=[42], private='do not emit')])
 """, encoding="utf-8")
 
-    def invoke(self, *args, command="gpu-status"):
+    def invoke(self, *args, command="gpu-status", capability=b""):
         env = {"EXTRA": "ignored"}
         if command is not None:
             env["SSH_ORIGINAL_COMMAND"] = command
         return subprocess.run([sys.executable, "-ISB", str(self.probe), "--id", "worker", *args],
-                              env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+                              env=env, input=capability, capture_output=True, timeout=5)
 
     def test_only_exact_literal_is_allowed(self):
         for cmd in (None, "", "sftp", "gpu-status ", "gpu-status\n", "gpu-status --id other",
@@ -50,6 +50,21 @@ def probe_local(node):
             with self.subTest(command=cmd):
                 result = self.invoke(command=cmd)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (64, b"", b""))
+
+    def test_extension_needs_both_local_opt_in_and_capability(self):
+        from collector.collector import CAPABILITY
+        path = self.root / "source.json"
+        args = ("--remote-gpu-file", str(path))
+        shutil.copyfile(ROOT / 'examples/remote-gpu.example.json', path)
+        for cap in (b"", b"cat /etc/passwd\n", b"other", CAPABILITY + b"x"):
+            run = self.invoke(*args, capability=cap)
+            self.assertNotIn("remote_gpus", json.loads(run.stdout))
+        run = self.invoke(*args, capability=CAPABILITY)
+        self.assertEqual(json.loads(run.stdout)["remote_gpus"], [json.loads(path.read_text())])
+        self.assertNotIn("remote_gpus", json.loads(self.invoke(capability=CAPABILITY).stdout))
+        self.assertEqual(self.invoke("--remote-gpu-file", "relative").returncode, 64)
+        path.write_text('{"secret":"do not relay"}')
+        self.assertNotIn(b"do not relay", self.invoke(*args, capability=CAPABILITY).stdout)
 
     def test_snapshot_filters_fields(self):
         result = self.invoke()

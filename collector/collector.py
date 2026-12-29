@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 VERSION = os.getenv('BOARD_VERSION', 'dev')
 CONFIG, VAULT, TMP = Path('/config'), Path('/vault'), Path('/tmp')
 MAX_BYTES = 65536
+CAPABILITY = b"gpu-board/remote-gpu-v1\n"
 
 
 def require(condition):
@@ -81,7 +82,7 @@ def command(node):
     address = host if port == 22 else f'[{host}]:{port}'
     known.write_text(address + ' ' + node['host_key'] + '\n', encoding='ascii')
     return [
-        '/usr/bin/ssh', '-nT', '-F', '/dev/null', '-oBatchMode=yes', '-oIdentitiesOnly=yes',
+        '/usr/bin/ssh', '-T', '-F', '/dev/null', '-oBatchMode=yes', '-oIdentitiesOnly=yes',
         '-oIdentityAgent=none', '-oStrictHostKeyChecking=yes', '-oUserKnownHostsFile=' + str(known),
         '-oGlobalKnownHostsFile=/dev/null', '-oUpdateHostKeys=no', '-oHostKeyAlgorithms=ssh-ed25519',
         '-oClearAllForwardings=yes', '-oForwardAgent=no', '-oServerAliveInterval=3',
@@ -94,7 +95,8 @@ def command(node):
 def read_snapshot(argv):
     # The container's size-limited tmpfs also bounds unexpected remote output.
     with tempfile.TemporaryFile(dir=TMP) as output:
-        subprocess.run(argv, stdout=output, stderr=subprocess.DEVNULL, timeout=4, check=True)
+        subprocess.run(argv, input=CAPABILITY, stdout=output, stderr=subprocess.DEVNULL,
+                       timeout=4, check=True)
         output.seek(0)
         return output.read(MAX_BYTES + 1)
 
@@ -132,6 +134,12 @@ def poll(name, argv, dest, context, interval, beats):
             data = snapshot(name, raw)
             stage = 'board'
             status = publish(dest, context, name, raw)
+            if status == 409 and 'remote_gpus' in data:
+                # During a rollback a legacy board can reject the optional extension.
+                base = {k: v for k, v in data.items() if k != 'remote_gpus'}
+                body = json.dumps(base, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+                if len(body) <= MAX_BYTES:
+                    status = publish(dest, context, name, body)
             stage = 'HTTP-' + str(status)
             require(status == 200)
             (TMP / ('ok-' + name)).touch()

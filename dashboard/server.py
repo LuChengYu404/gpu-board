@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from board import describe, html, POLICIES, FRESH
 from marks import Marks
+from remote_gpu import describe_remote, verified
 from validation import _validate, _unique_keys
 
 NODE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}')
@@ -91,7 +92,9 @@ class Hub:
         progress=data.pop('progress',None)
         if not node.get('experiment') and progress is not None:
             raise ValueError('unexpected progress source')
+        raw_remotes = data.pop('remote_gpus', [])
         _validate(data,key)
+        remotes = verified(raw_remotes, data['sampled_at'])
         if progress is not None: progress=check_progress(progress,data['sampled_at'])
         stamp=data['sampled_at']
         with self.lock:
@@ -104,7 +107,7 @@ class Hub:
                               g['compute_pids']==[] and type(g['util']) is int and g['util']<=5 and
                               type(g['total_mib']) is int and type(g['used_mib']) is int and
                               0<=g['used_mib']<g['total_mib']}
-            self.metrics[key]={**data,'port_open':port,'progress':progress}
+            self.metrics[key]={**data,'port_open':port,'progress':progress,'remote_gpus':remotes}
         return {'accepted':True}
 
     def row(self,key):
@@ -131,7 +134,11 @@ class Hub:
     def status(self):
         with self.lock:
             rows=[self.row(k) for k in self.devices]
-            return dict(mode='live', now=int(time.time()), devices=rows,
+            now = int(time.time())
+            remotes = [describe_remote(item, key, self.metrics[key]['sampled_at'], now)
+                       for key in self.devices
+                       for item in self.metrics.get(key, {}).get('remote_gpus', [])]
+            return dict(mode='live', now=now, devices=rows, remote_gpus=remotes,
                         version=os.environ.get('BOARD_VERSION', 'dev'))
 
     def change(self,operation,body):

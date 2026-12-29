@@ -9,6 +9,7 @@
 | [看板](dashboard/) | 显存、利用率、功耗、计算进程、设备策略和训练进度。页面在前台每 5 秒刷新 |
 | [NAS 主动查询](docs/pull.md) | 每台设备独立轮询，默认示例间隔 5 秒。支持只读 SSH 探针、主机公钥校验和 HTTPS |
 | [算力机主动上报](docs/collector.md) | 在算力机上读取 NVIDIA 指标和可选的实验数值。支持独立令牌、HTTPS 和受限 SSH 中继 |
+| [远程 GPU 扩展](docs/remote-gpu.md) | 在独立的只读区域显示 Colab 分配状态、CU 余额与用量、训练队列、进度和可选的实例 GPU 读数 |
 | [GPU Lab Skill](skills/gpu-lab/SKILL.md) | 查看状态、核对候选 GPU、临时占用整机、按提交准备 Git worktree。实验由已有的远程通道启动 |
 
 ## 如何发布和更新
@@ -23,15 +24,15 @@
 - 在仓库目录运行以下命令，将示例版本号换成本次发布的版本号。
 
 ```bash
-gh release create v1.1.1 --target main --generate-notes
+gh release create v1.2.1 --target main --generate-notes
 ```
 
 从 v1.1.0 起，工作流在同一 GHCR 包 `ghcr.io/luchengyu404/gpu-board` 中发布两份 Linux amd64 镜像。每份都有正式版本标签，测试通过且匿名拉取核验成功后，先更新采集器渠道，最后更新看板渠道。工作流不访问 NAS。
 
 | 组件 | 固定版本示例 | 自动更新渠道 |
 | --- | --- | --- |
-| 看板 | `v1.1.0` | `stable` |
-| SSH 采集器 | `collector-v1.1.0` | `collector-stable` |
+| 看板 | `v1.2.0` | `stable` |
+| SSH 采集器 | `collector-v1.2.0` | `collector-stable` |
 
 - 默认 Compose 只运行看板。已有主动上报的设备可继续使用，需要从 NAS 查询时按[主动采集说明](docs/pull.md)单独部署采集器。
 - [双服务更新器](deploy/README.md)每轮间隔 5 分钟，对照两份版本标签和源提交，确认配套后才重建有变化的服务。仅有旧版看板更新器的部署需要一次人工迁移。

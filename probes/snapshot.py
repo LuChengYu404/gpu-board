@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--id", required=True)
     parser.add_argument("--gpu-only", action="store_true")
     parser.add_argument("--progress-dir", type=Path)
+    parser.add_argument("--remote-gpu-file", type=Path, action="append", default=[])
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}", args.id):
         return 64
@@ -29,6 +30,12 @@ def main():
     from publish import _payload
     from validation import _MAX_BYTES
     raw = _payload(args.id, None, progress_dir=args.progress_dir, gpu_only=args.gpu_only)
+    if args.remote_gpu_file:
+        from remote_gpu import MAX_SOURCES, attach, requested
+        if len(args.remote_gpu_file) > MAX_SOURCES or not all(p.is_absolute() for p in args.remote_gpu_file):
+            return 64
+        if requested():
+            raw = attach(raw, args.remote_gpu_file)
     if len(raw) > _MAX_BYTES:
         return 1
     sys.stdout.buffer.write(raw)

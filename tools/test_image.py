@@ -74,6 +74,15 @@ def check(image, version='dev'):
                         body=dict(id='worker',sampled_at=int(time.time()),online=True,gpus=[],cpu_pct=None,
                                   ram_used_gib=None,ram_total_gib=None,error=None)
                         assert request('/api/report/worker','node-worker',body)[0]==200
+                        remote=json.loads((ROOT/'examples/remote-gpu.example.json').read_text())
+                        now=int(time.time())
+                        remote['sampled_at']=remote['account']['sampled_at']=now
+                        remote['session']['updated_at']=remote['gpu']['sampled_at']=now
+                        body.update(sampled_at=now,remote_gpus=[remote])
+                        assert request('/api/report/worker','node-worker',body)[0]==200
+                        item=json.loads(request('/status.json','agent')[1])['remote_gpus'][0]
+                        assert item['status']=='allocated' and item['monitor_only'] and not item['eligible']
+                        assert item['gpu']['util']==remote['gpu']['util']
                     else:
                         assert rows['worker']['policy']=='paused'
                 finally:
