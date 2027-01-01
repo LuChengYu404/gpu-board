@@ -8,11 +8,13 @@ from pathlib import Path
 import re
 import secrets
 import ssl
+import sqlite3
 import threading
 import time
 from urllib.parse import urlsplit
 
 from board import describe, html, POLICIES, FRESH
+from history import History, ROUTES
 from marks import Marks
 from remote_gpu import describe_remote, verified
 from validation import _validate, _unique_keys
@@ -81,6 +83,7 @@ class Hub:
         self.publishers={k:digests['node-'+k] for k in self.devices}
         self.since={}
         self.marks=Marks(storage/'labels.sqlite3')
+        self.history=History(storage/'history.sqlite3')
         self.lock=threading.RLock()
         self.metrics={}
 
@@ -108,6 +111,11 @@ class Hub:
                               type(g['total_mib']) is int and type(g['used_mib']) is int and
                               0<=g['used_mib']<g['total_mib']}
             self.metrics[key]={**data,'port_open':port,'progress':progress,'remote_gpus':remotes}
+        # Do not hold the scheduling lock or reject reports on a history I/O error.
+        try:
+            self.history.record(data)
+        except sqlite3.Error:
+            print('GPU history write failed', flush=True)
         return {'accepted':True}
 
     def row(self,key):
@@ -225,10 +233,12 @@ def make_server(hub,bind,port,external=None):
             if origin and origin!=permitted[self.headers['Host'].lower()]:
                 return self.send({'error':'origin'},403)
             if not write:
-                if route not in ('/','/status.json'):
+                if route not in ('/','/status.json') and route not in ROUTES:
                     return self.send({},404)
                 if not self.authorized(hub.admin) and not (route=='/status.json' and self.authorized(hub.agent)):
                     return self.send({'error':'authentication required'},401,challenge=route=='/')
+                if route in ROUTES:
+                    return self.send(hub.history.read(ROUTES[route],hub.devices))
                 status=hub.status()
                 if route=='/':
                     return self.send(html(status,token),page=True)

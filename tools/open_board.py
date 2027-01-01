@@ -38,7 +38,7 @@ def main():
         try:
             conn.request('POST' if payload is not None else 'GET',path,payload,headers=headers)
             with conn.getresponse() as r:
-                return r.status,r.getheader('Content-Type'),r.getheader('Content-Security-Policy'),r.read(500000)
+                return r.status,r.getheader('Content-Type'),r.getheader('Content-Security-Policy'),r.read(8000000 if path.startswith('/history.json?') else 500000)
         finally: conn.close()
     if remote('/status.json')[0]!=200: raise RuntimeError('认证失败')
     class Handler(BaseHTTPRequestHandler):
@@ -66,7 +66,9 @@ def main():
                 if not csrf or not size.isdigit() or len(size)>4 or not 0<int(size)<=4096:
                     return self.send_error(400)
                 payload=self.rfile.read(int(size))
-            elif self.path not in ('/','/status.json'):
+            elif self.path not in ('/','/status.json') and self.path not in (
+                    '/history.json?seconds=300','/history.json?seconds=1800',
+                    '/history.json?seconds=7200','/history.json?seconds=86400'):
                 return self.send_error(404)
             self.server.last=time.monotonic()
             try:

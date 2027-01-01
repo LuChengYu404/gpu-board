@@ -112,6 +112,49 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(code, 200)
         return next(d for d in data["devices"] if d["id"] == node)
 
+    def test_history_is_private_deduplicated_and_persistent(self):
+        route = '/history.json?seconds=300'
+        for auth in (None, self.agent, self.publishers['worker']):
+            self.assertEqual(self.request(route, auth)[0], 401)
+        self.assertEqual(self.request('/history.json?seconds=0', self.admin)[0], 404)
+        self.assertEqual(self.request(route, self.admin)[1]['series'], [])
+        self.ready()
+        self.assertEqual(self.report(sampled_at=self.row()['sampled_at']), 200)
+        self.stop()
+        self.start()
+        self.assertFalse(self.row()['online'])
+        code, result = self.request(route, self.admin)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(result['series'][0]['points']), 3)
+        self.assertNotIn('compute_pids', str(result))
+        self.assertNotIn('series', self.request('/status.json', self.agent)[1])
+
+    def test_history_aggregates_without_bridging_gaps(self):
+        start = 1800000000
+        with patch.object(time, 'time', return_value=start+90):
+            for offset, util in [(0,0), (5,100), (35,20), (40,None)]:
+                gpu = sample()['gpus'][0]
+                gpu['util'] = util
+                self.assertEqual(self.report(sampled_at=start+offset, gpus=[gpu]), 200)
+            self.assertEqual(self.report('service'), 200)
+            for seconds in (300,1800,7200,86400):
+                result = self.request('/history.json?seconds='+str(seconds),self.admin)[1]
+                self.assertEqual(len(result['series']),2)
+                points = next(s for s in result['series'] if s['id']=='worker')['points']
+                if seconds == 86400:
+                    self.assertEqual(len(points),2)
+                    self.assertEqual(points[0][:3],[start,start+5,50])
+                    self.assertEqual(points[0][-1],100)
+                    self.assertEqual(points[1][2],20)
+                if seconds <= 1800:
+                    self.assertEqual(len(points),4)
+                    self.assertIsNone(points[-1][2])
+        with patch.object(time, 'time', return_value=start+86500):
+            self.assertEqual(self.report(), 200)
+            self.assertEqual(len(self.request('/history.json?seconds=86400',self.admin)[1]['series']),1)
+        with patch.object(time, 'time', return_value=start+90):
+            self.assertEqual(self.request('/history.json?seconds=300',self.admin)[1]['series'], [])
+
     def test_roles(self):
         pub = self.publishers["worker"]
         for auth in (None, pub, self.agent):

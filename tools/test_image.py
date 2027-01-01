@@ -66,6 +66,10 @@ def check(image, version='dev'):
                     assert status['version'] == version
                     rows = {row['id']:row for row in status['devices']}
                     assert not rows['worker']['online'] and rows['service']['monitor_only']
+                    history = '/history.json?seconds=300'
+                    assert request(history)[0] == 401
+                    assert request(history, 'agent')[0] == 401
+                    assert 'trendControls' in html
                     if iteration == 0:
                         import re
                         csrf=re.search(r'"csrf":\s*"([a-zA-Z0-9_-]+)"',html)[1]
@@ -78,13 +82,17 @@ def check(image, version='dev'):
                         now=int(time.time())
                         remote['sampled_at']=remote['account']['sampled_at']=now
                         remote['session']['updated_at']=remote['gpu']['sampled_at']=now
-                        body.update(sampled_at=now,remote_gpus=[remote])
+                        gpu=dict(index=0, uuid='GPU-test', name='test', total_mib=8192, used_mib=256,
+                                 util=86, power_w=90, temp_c=52, compute_pids=[])
+                        body.update(sampled_at=now,remote_gpus=[remote],gpus=[gpu])
                         assert request('/api/report/worker','node-worker',body)[0]==200
                         item=json.loads(request('/status.json','agent')[1])['remote_gpus'][0]
                         assert item['status']=='allocated' and item['monitor_only'] and not item['eligible']
                         assert item['gpu']['util']==remote['gpu']['util']
                     else:
                         assert rows['worker']['policy']=='paused'
+                    code, payload = request(history, 'admin')
+                    assert code == 200 and json.loads(payload)['series'][0]['points'][0][2] == 86
                 finally:
                     docker('rm','-f',cid)
         finally:

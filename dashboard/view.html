@@ -122,6 +122,27 @@ article .stamp{font-size:12px;color:var(--muted)}
  #remote b.value{font-size:16px}
 }
 @media(max-width:420px){#remote .overview{grid-template-columns:repeat(2,minmax(0,1fr))}#remote .resource{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}#remote .resource b.value{font-size:15px}}
+#trendControls{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin:0 0 14px}
+#trendControls .small{font-size:12px}
+#ranges{display:flex;gap:2px;padding:3px;background:#e5edee;border-radius:10px}
+#ranges button{background:transparent;border:none;font-size:12px;padding:5px 12px;color:#526a73;border-radius:7px}
+#ranges button[aria-pressed=true]{background:white;color:#075e51;box-shadow:0 1px 4px #193d4520}
+#ranges button:hover{color:#04765c}
+.gpu{--util:#00836b;--mem:#5066c2}
+.keys{display:flex;flex-wrap:wrap;gap:6px 25px;margin-bottom:6px}
+.keys span{color:var(--muted);font-size:12px}
+.keys b{font-size:17px;display:block;font-weight:600}
+.keys small{font-size:12px;font-weight:400;color:var(--muted)}
+.keys span:before{content:"";width:15px;border-top:3px solid var(--util);display:inline-block;vertical-align:middle;margin-right:6px}
+.keys div+div span:before{border-top:3px dashed var(--mem)}
+.plot{position:relative;touch-action:pan-y;margin:0 0 10px;cursor:crosshair;height:153px}
+.plot svg{display:block;width:100%;height:100%;overflow:visible}
+.plot text{font:11px -apple-system,BlinkMacSystemFont,sans-serif;fill:var(--muted)}
+.plot .tip{position:absolute;white-space:nowrap;top:9px;pointer-events:none;border-radius:8px;padding:7px 10px;color:white;background:#142f36f5;box-shadow:0 4px 10px #18353d22;font-size:11px;line-height:1.7}
+.plot .tip b{font-weight:550;color:#bbf1e2}
+.plot .waiting{position:absolute;inset:0 0 20px 32px;display:grid;place-items:center;color:var(--muted);font-size:12px;pointer-events:none}
+.plot .waiting span{background:#ffffffed;padding:3px 7px;border-radius:4px}
+@media(max-width:490px){#ranges{width:100%}#ranges button{flex:1;padding:6px 4px}.keys{gap:6px 17px}.keys b{font-size:16px}}
 </style>
 </head>
 <body>
@@ -133,6 +154,12 @@ article .stamp{font-size:12px;color:var(--muted)}
 <div class="flex head"><div><h1>设备状态</h1><p id="summary" class="sub"></p></div>
 <div class="actions"><button id="refresh" hidden>刷新</button><button id="reset">恢复示例</button><button class="primary" id="json">查看 Agent 数据</button></div></div>
 <div id="notice" class="error" hidden role="alert"></div>
+<div id="trendControls" hidden>
+<div id="ranges" role="group" aria-label="历史时间范围">
+<button value="300" aria-pressed="true">5 分钟</button><button value="1800" aria-pressed="false">30 分钟</button>
+<button value="7200" aria-pressed="false">2 小时</button><button value="86400" aria-pressed="false">24 小时</button>
+</div><span class="small" id="trendNote"></span>
+</div>
 <section id="cards" class="cards" aria-label="设备卡片"></section>
 <section id="remote" aria-label="远程 GPU" hidden></section>
 <section id="experiment" aria-label="实验进度" hidden></section>
@@ -175,12 +202,131 @@ function demoRead(){
  }
 }
 const clock=stamp=>Number.isFinite(stamp)?new Date(stamp*1000).toLocaleTimeString('zh-CN',{hour12:false}):'—';
-function readings(g,multi){
+// Rows contain first/last sample times, utilization, memory %, MiB, W, °C and peak utilization.
+let span=300, trends=null, trendError=false, trendSeq=0, loadingSpan=null, cursor=null;
+const stampLabel=t=>clock(t).slice(0,span===300?8:5);
+const chartElements=()=>Array.from(document.querySelectorAll('.plot'));
+function chartShell(id,uuid){
+ return '<div class="plot" data-node="'+esc(id)+'" data-gpu="'+esc(uuid)+'" role="img" aria-label="GPU 利用率和显存占比随时间变化"></div>';
+}
+function chartMetrics(g){
+ return '<div class="keys"><div><span>GPU 利用率</span><b>'+num(g.util,'%')+'</b></div>'+
+ '<div><span>已用显存'+(g.total_mib&&Number.isFinite(g.used_mib)?' · '+num(100*g.used_mib/g.total_mib,'%'):'')+'</span><b>'+gib(g.used_mib)+' <small>/ '+gib(g.total_mib)+' GiB</small></b></div></div>';
+}
+function drawChart(el){
+ const series=trends?.series.find(s=>s.id===el.dataset.node&&s.uuid===el.dataset.gpu);
+ const points=series?.points||[];
+ const w=el.clientWidth, left=36, right=w-6, top=10, bottom=124;
+ if(w<100)return;
+ const end=Math.max(data.now,trends?.now||0), start=end-span;
+ const x=t=>left+(right-left)*Math.min(1,Math.max(0,(t-start)/span));
+ const y=v=>bottom-width(v)*(bottom-top)/100;
+ const mid=p=>(p[0]+p[1])/2;
+ el.scale={start,left,right};
+ let svg='';
+ for(const tick of [0,25,50,75,100]){
+  svg+='<path d="M'+left+' '+y(tick)+'H'+right+'" stroke="#e3ebed" '+(tick?'stroke-dasharray="3 3"':'')+'/>';
+  if(tick%50===0)svg+='<text x="30" y="'+(y(tick)+4)+'" text-anchor="end">'+tick+'%</text>';
+ }
+ const ticks=w<370?2:4;
+ for(let i=0;i<=ticks;i++){
+  const t=start+span*i/ticks;
+  svg+='<text x="'+x(t)+'" y="145" text-anchor="'+(i===0?'start':i===ticks?'end':'middle')+'">'+esc(stampLabel(t))+'</text>';
+ }
+ for(const k of [2,3]){
+  const color=k===2?'var(--util)':'var(--mem)';
+  let run=[];
+  function finish(){
+   if(!run.length)return;
+   const line=run.map(p=>x(mid(p)).toFixed(2)+' '+y(p[k]).toFixed(2)).join(' L');
+   if(k===2)svg+='<path d="M'+line+' V'+bottom+' H'+x(mid(run[0]))+' Z" fill="'+color+'" opacity=".075"/>';
+   svg+='<path d="M'+line+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linejoin="round" '+(k===3?'stroke-dasharray="6 3"':'')+'/>';
+   const last=run[run.length-1];
+   svg+='<circle cx="'+x(mid(last))+'" cy="'+y(last[k])+'" r="3" fill="'+color+'"/>';
+   run=[];
+  }
+  for(const p of points){
+   if(!Number.isFinite(p[k])||(run.length&&p[0]-run[run.length-1][1]>15))finish();
+   if(Number.isFinite(p[k]))run.push(p);
+  }
+  finish();
+ }
+ el.innerHTML='<svg aria-hidden="true">'+svg+'<g class="focus"></g></svg><div class="tip" hidden></div>';
+ const message=!trends?(trendError?'历史读取失败，稍后重试':'正在读取曲线…'):!points.length?'这段时间暂无采样':points.length===1&&points[0][0]===points[0][1]?'已收到首个数据点，等待下一次采样':'';
+ if(message)el.insertAdjacentHTML('beforeend','<div class="waiting"><span>'+message+'</span></div>');
+ el.inspect=t=>{
+  const tip=el.querySelector('.tip'), focus=el.querySelector('.focus');
+  tip.hidden=true;focus.replaceChildren();
+  if(t==null||t<start||t>end||!points.length)return;
+  const distance=p=>Math.max(0,p[0]-t,t-p[1]);
+  const p=points.reduce((a,b)=>distance(b)<distance(a)?b:a);
+  if(t<p[0]-5||t>p[1]+5)return;
+  const cx=x(mid(p));
+  focus.innerHTML='<path d="M'+cx+' '+top+'V'+bottom+'" stroke="#6a848d" stroke-dasharray="3 3"/>'+
+   [2,3].filter(k=>Number.isFinite(p[k])).map(k=>'<circle cx="'+cx+'" cy="'+y(p[k])+'" r="4" fill="var(--'+(k===2?'util':'mem')+')" stroke="white" stroke-width="1.5"/>').join('');
+  const avg=trends.step>1;
+  tip.innerHTML='<b>'+esc(clock(p[0]))+(avg?' – '+esc(clock(p[1])):'')+'</b><br>'+
+    (avg?'平均利用率 ':'利用率 ')+num(p[2],'%')+(avg?' · 峰值 '+num(p[7],'%'):'')+'<br>显存 '+gib(p[4])+' GiB · '+num(p[3],'%')+
+    '<br>功耗 '+num(p[5],' W')+' · '+num(p[6],'°C');
+  tip.hidden=false;
+  tip.style.left=Math.max(0,cx+tip.offsetWidth+12<w?cx+10:cx-tip.offsetWidth-10)+'px';
+ };
+ el.inspect(cursor);
+}
+function drawTrends(){
+ if(!live)return;
+ const origin='NAS 记录';
+ const detail=span===86400?'4 分钟均值':span===7200?'20 秒均值':'原始采样';
+ $('trendNote').textContent=origin+' · '+detail+' · '+(trendError?'曲线更新失败':'悬停或轻触查看读数');
+ chartElements().forEach(drawChart);
+}
+async function loadTrends(){
+ if(loadingSpan===span)return;
+ loadingSpan=span;
+ const seq=++trendSeq;
+ try{
+  const r=await fetch('/history.json?seconds='+span,{cache:'no-store',signal:AbortSignal.timeout(18000)});
+  if(!r.ok)throw Error();
+  const next=await r.json();
+  if(seq!==trendSeq)return;
+  if(next.seconds!==span||!Array.isArray(next.series))throw Error();
+  trends=next;trendError=false;
+ }catch{if(seq!==trendSeq)return;trendError=true}
+ loadingSpan=null;
+ if(data.devices.some(d=>!d.gpus.length))render();
+ else drawTrends();
+}
+if(live){
+ $('trendControls').hidden=false;
+ for(const b of $('ranges').children)b.onclick=()=>{
+  if(span===Number(b.value))return;
+  span=Number(b.value);cursor=trends=null;trendError=false;
+  for(const other of $('ranges').children)other.setAttribute('aria-pressed',String(other===b));
+  drawTrends();loadTrends();
+ };
+ function inspect(t){cursor=t;chartElements().forEach(el=>el.inspect?.(t))}
+ function point(e){
+  const el=e.target.closest('.plot');
+  if(!el?.scale){if(cursor!==null)inspect(null);return}
+  const {start,left,right}=el.scale;
+  inspect(start+span*Math.max(0,Math.min(1,(e.clientX-el.getBoundingClientRect().left-left)/(right-left))));
+ }
+ document.addEventListener('pointermove',point);
+ document.addEventListener('pointerdown',point);
+ document.documentElement.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')inspect(null)});
+ window.addEventListener('resize',drawTrends);
+}
+function readings(g,multi,id){
  const ratio=Number.isFinite(g.total_mib)&&g.total_mib>0&&Number.isFinite(g.used_mib)?100*g.used_mib/g.total_mib:0;
  const entry=(label,v,pct)=>'<div class="stats"><span>'+esc(label)+'</span><b>'+esc(v)+'</b></div><div class="track"><i style="width:'+width(pct)+'%"></i></div>';
  return '<div class="gpu">'+(multi?'<h3>GPU '+esc(g.index)+' · '+esc(g.name)+'</h3>':'')+
- entry('GPU 利用率',num(g.util,'%'),g.util)+entry('已用显存',gib(g.used_mib)+' / '+gib(g.total_mib)+' GiB',ratio)+
+ (live?chartMetrics(g)+chartShell(id,g.uuid):entry('GPU 利用率',num(g.util,'%'),g.util)+entry('已用显存',gib(g.used_mib)+' / '+gib(g.total_mib)+' GiB',ratio))+
  '<div class="metrics">'+[['计算进程',g.compute_pids?.length??'未知'],['温度',num(g.temp_c,'°C')],['功耗',num(g.power_w,' W')]].map(([l,v])=>'<div><span>'+l+'</span><b>'+esc(v)+'</b></div>').join('')+'</div></div>';
+}
+function previousCharts(d,msg){
+ const list=live&&trends?.series.filter(s=>s.id===d.id);
+ if(!list?.length)return '';
+ return '<div class="small">'+esc(msg)+'</div>'+list.map(s=>'<div class="gpu"><div class="small">GPU '+esc(s.index)+' · 历史记录</div>'+chartShell(d.id,s.uuid)+'</div>').join('');
 }
 function card(d){
  const up=d.online,show=d.gpus.length>0,policy=policyOf(d);
@@ -188,7 +334,7 @@ function card(d){
  const msg=d.error||(up?'未采集到 GPU 数据':'未收到状态');
  const meta=d.monitor_only?'<span>'+(d.experiment?.name?esc(d.experiment.name)+' · ':'')+'只读</span>':up?'<span>CPU '+num(d.cpu_pct,'%')+'</span><span>内存 '+num(d.ram_used_gib,'')+' / '+num(d.ram_total_gib,' GiB')+'</span>':'<span>'+(d.source==='report'?'单向上报':'SSH 采集')+'</span>';
  return '<article class="'+(d.policy==='reserved'?'res':'')+'"><div class="flex"><span class="device">'+esc(d.name)+'</span><span class="badge '+(up?'online':'offline')+'"><i class="dot"></i>'+(up?'在线':'未连接')+'</span></div><h2 class="model">'+esc(model)+'</h2>'+
- (show?d.gpus.map(g=>readings(g,d.gpus.length>1)).join(''):'<div class="empty"><svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 5L42 41M4 18Q7 14 11 13M18 10Q34 7 44 18M11 26Q15 22 19 22M32 23L36 26M18 34Q24 30 29 34M24 41H24.1"/></svg>'+esc(msg)+'</div>')+
+ (show?d.gpus.map(g=>readings(g,d.gpus.length>1,d.id)).join(''):previousCharts(d,msg)||'<div class="empty"><svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 5L42 41M4 18Q7 14 11 13M18 10Q34 7 44 18M11 26Q15 22 19 22M32 23L36 26M18 34Q24 30 29 34M24 41H24.1"/></svg>'+esc(msg)+'</div>')+
  '<div class="meta">'+meta+(d.sampled_at?'<span class="stamp">采样 '+clock(d.sampled_at)+'</span>':'')+(d.port?'<span>端口 '+esc(d.port)+(d.port_open==null?' 未知':d.port_open?' 可达':' 不可达')+'</span>':'')+'</div>'+
  '<div class="cardTail"><div class="flex">'+(d.monitor_only?'<span class="badge reserved">只读监控</span><span class="small">不参与选卡</span>':'<span class="badge '+policy+'">'+labels[policy]+'</span><button class="edit" data-id="'+esc(d.id)+'">修改标记</button>')+'</div><p class="note">'+esc(d.note||'暂无备注')+'</p>'+(d.claim?'<div class="small">'+esc(d.claim.owner)+' 临时占用至 '+clock(d.claim.expires)+'</div>':'')+'</div></article>';
 }
@@ -285,7 +431,7 @@ function render(){
  $('mode').textContent=live?(failed?'刷新失败 · 暂停选卡':'NAS 看板 · '+clock(data.now)):'离线演示 · 模拟数据';
  $('mode').className='live '+(live&&!failed?'online':'');
  $('reset').hidden=live;$('refresh').hidden=!live;
- $('cards').innerHTML=ds.map(card).join('');
+ $('cards').innerHTML=ds.map(card).join('');drawTrends();
  const remotes=(data.remote_gpus||[]).filter(r=>r.provider==='colab'&&r.monitor_only===true&&r.eligible===false);
  if(live)for(const r of remotes)expireRemote(r,Date.now()/1000);
  $('remote').hidden=!remotes.length;
@@ -348,7 +494,7 @@ async function reload(force=false){
   if(!r.ok)throw Error();
   const fresh=await r.json();if(seq!==serial)return;
   if(fresh.mode!=='live')throw Error();
-  data=fresh;failed=false;$('notice').hidden=true;
+  data=fresh;failed=false;loadTrends();$('notice').hidden=true;
  }catch{
   if(seq!==serial)return;
   failed=true;$('notice').textContent='刷新失败，当前读数为旧快照，请勿据此使用设备。';$('notice').hidden=false;
@@ -357,7 +503,7 @@ async function reload(force=false){
 }
 $('refresh').onclick=()=>reload();
 if(data){
- if(!live)demoRead();render();
+ if(!live)demoRead();render();if(live)loadTrends();
  if(live){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});
   setInterval(()=>{if(!document.hidden)reload()},5000);

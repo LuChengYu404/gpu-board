@@ -12,6 +12,12 @@
 | [远程 GPU 扩展](docs/remote-gpu.md) | 在独立的只读区域显示 Colab 分配状态、CU 余额与用量、训练队列、进度和可选的实例 GPU 读数 |
 | [GPU Lab Skill](skills/gpu-lab/SKILL.md) | 查看状态、核对候选 GPU、临时占用整机、按提交准备 Git worktree。实验由已有的远程通道启动 |
 
+## 查看 GPU 曲线
+
+每张物理 GPU 的绿实线表示利用率，蓝虚线表示显存占总容量的百分比。悬停或轻触可对照各设备同一时刻的读数，包括 GiB、功耗和温度。最近 5 分钟和 30 分钟显示原始样本，2 小时和 24 小时分别显示 20 秒和 4 分钟均值，提示框另列利用率峰值。相邻采样相隔超过 15 秒时断开线段。
+
+看板收到有效上报后将物理 GPU 指标写入数据卷中的独立文件 `history.sqlite3`，按设备和 GPU UUID 区分。每次上报清理超过 24 小时的样本。升级前的历史无法补录。关闭网页不影响记录。历史不参与选卡，也不包含进程号、备注、任务日志或 Colab 数据。查询接口 `/history.json?seconds=300` 仅管理员可用，时间范围可选 300、1800、7200、86400 秒。通过本机查看时需同时更新 `tools/open_board.py` 并重新打开。
+
 ## 如何发布和更新
 
 [源码仓库](https://github.com/LuChengYu404/gpu-board)和 [GHCR 镜像](https://github.com/LuChengYu404/gpu-board/pkgs/container/gpu-board)均公开。Docker 主机可直接拉取镜像，无需登录 GitHub 或配置个人访问令牌（PAT）。看板仍在内网运行，设备清单、认证信息、证书和运行数据留在部署环境中。

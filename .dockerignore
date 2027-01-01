@@ -4,6 +4,7 @@
 dashboard/**
 !dashboard/board.py
 !dashboard/marks.py
+!dashboard/history.py
 !dashboard/server.py
 !dashboard/serve.py
 !dashboard/remote_gpu.py
